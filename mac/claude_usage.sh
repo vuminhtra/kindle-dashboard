@@ -8,8 +8,15 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 LOG="$DIR/claude_usage.log"
 URL_FILE="$HOME/.kindle-dashboard-url"   # chứa DATA_URL (link Web app + ?token=...), chmod 600
 STAMP="$DIR/.last_refresh"
+BACKOFF="$DIR/.backoff_until"   # bị 429 thì nghỉ tới mốc này (epoch giây)
+HDR="$DIR/.last_headers"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"; }
+
+# Đang bị giới hạn (429) thì bỏ qua lượt này, không gọi thêm để khỏi bị khoá lâu hơn
+if [ -f "$BACKOFF" ] && [ "$(date +%s)" -lt "$(cat "$BACKOFF" 2>/dev/null || echo 0)" ]; then
+  exit 0
+fi
 
 DATA_URL="$(cat "$URL_FILE" 2>/dev/null)"
 [ -n "$DATA_URL" ] || { log "Thiếu file $URL_FILE"; exit 1; }
@@ -23,7 +30,7 @@ get_token() {
 }
 
 fetch_usage() {
-  curl -s -m 20 -w '\n%{http_code}' \
+  curl -s -m 20 -D "$HDR" -w '\n%{http_code}' \
     -H "Authorization: Bearer $1" \
     -H "anthropic-beta: oauth-2025-04-20" \
     -H "Content-Type: application/json" \
@@ -46,10 +53,22 @@ if [ "$CODE" = "401" ]; then
   fi
 fi
 
+if [ "$CODE" = "429" ]; then
+  # Server báo gọi quá nhiều: nghỉ theo retry-after (tối thiểu 20 phút, tối đa 2 giờ)
+  RA="$(grep -i '^retry-after:' "$HDR" 2>/dev/null | tr -dc '0-9')"
+  [ -n "$RA" ] || RA=1200
+  [ "$RA" -lt 1200 ] && RA=1200
+  [ "$RA" -gt 7200 ] && RA=7200
+  echo $(( $(date +%s) + RA )) > "$BACKOFF"
+  log "Lấy mức dùng thất bại (HTTP 429) — nghỉ $(( RA / 60 )) phút rồi thử lại"
+  exit 1
+fi
+
 if [ "$CODE" != "200" ]; then
   log "Lấy mức dùng thất bại (HTTP $CODE)"
   exit 1
 fi
+rm -f "$BACKOFF"
 
 POST="$(curl -s -L -m 30 -H 'Content-Type: application/json' --data "$BODY" "$DATA_URL")"
 case "$POST" in
