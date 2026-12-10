@@ -11,7 +11,7 @@ LOG="$DIR/claude_screen.log"
 URL_FILE="$HOME/.kindle-dashboard-url"
 BROWSER="${CLAUDE_USAGE_BROWSER:-Google Chrome}"   # đổi thành Safari nếu dùng Safari
 PAGE="https://claude.ai/settings/usage"
-IMG="$DIR/.usage_screen.png"
+IMG="/tmp/kindle_usage_screen.png"   # screencapture không ghi được vào thư mục ẩn tên bắt đầu bằng dấu chấm
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; tail -n 300 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"; echo "$*"; }
 
@@ -32,8 +32,8 @@ sleep 15                          # chờ trang tải xong
 osascript -e "tell application \"$BROWSER\" to activate" >/dev/null 2>&1
 sleep 2
 rm -f "$IMG"
-screencapture -x "$IMG" 2>/dev/null
-[ -s "$IMG" ] || { log "Chụp màn hình thất bại (thiếu quyền Ghi màn hình?)"; exit 1; }
+ERR="$(screencapture -x "$IMG" 2>&1)"
+[ -s "$IMG" ] || { log "Chụp màn hình thất bại: $ERR (thiếu quyền Ghi màn hình?)"; exit 1; }
 
 # Đóng tab Usage để khỏi mở chồng nhiều tab
 osascript -e "tell application \"$BROWSER\" to repeat with w in windows
