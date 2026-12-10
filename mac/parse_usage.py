@@ -69,9 +69,15 @@ def main():
     names = {"current session": "five_hour", "this week": "seven_day", "fable": "fable",
              "chats": "_chats", "cowork": "_cowork", "other": "_other"}
     for x, y, s in items:
-        key = re.sub(r"[^a-z ]", "", s.lower()).strip()
-        if key in names and names[key] not in labels:
-            labels[names[key]] = (x, y)
+        key = re.sub(r"\s+", " ", re.sub(r"[^a-z ]", " ", s.lower())).strip()
+        k = names.get(key)
+        if k is None:
+            # "This week ⌄" / "Current session ⓘ": OCR có thể đọc thêm ký tự lạ phía sau
+            for name in ("current session", "this week"):
+                if key.startswith(name) and len(key) <= len(name) + 3:
+                    k = names[name]
+        if k and k not in labels:
+            labels[k] = (x, y)
     if "five_hour" not in labels and "seven_day" not in labels:
         sys.exit("Không thấy chữ 'Current session' / 'This week' trên màn hình")
 
