@@ -109,6 +109,12 @@ def main():
             r = parse_reset(min(below)[1], now)
             resets[k] = r.isoformat() if r else None
 
+    # Không đọc được số "This week" thì lấy tổng Chats + Cowork + Other (bằng đúng số tuần)
+    parts = [pct[k] for k in ("_chats", "_cowork", "_other") if k in pct]
+    if "seven_day" not in pct and parts:
+        pct["seven_day"] = round(sum(parts), 1)
+        resets.setdefault("seven_day", resets.get("fable"))
+
     out = {"source": "screen"}
     for k in ("five_hour", "seven_day"):
         if k in pct:
